@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'sayainizie@gmail.com';
+    }
+
+    function isValidRole(role) {
+      return role in ['wakasek', 'staff_kurikulum', 'kepsek', 'guru'];
+    }
+
+    function isValidJenjang(j) {
+      return j in ['SD', 'SMP', 'SMA'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'jenjang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'jenjang', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isValidRole(data.role)
+        && isValidJenjang(data.jenjang)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolWorkspace(data) {
+      return data.keys().hasAll(['id', 'name', 'academicYear', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'academicYear', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 32
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'moduleType', 'jenjang', 'title', 'status', 'payload', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'schoolId', 'moduleType', 'jenjang', 'title', 'status', 'payload', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.schoolId)
+        && data.moduleType in ['kaldik', 'pme', 'ksp', 'teacher', 'subject', 'classroom', 'schoolSetting', 'account', 'schedule', 'substitute', 'module', 'supervision', 'exam', 'question', 'rapor', 'studentGrade', 'snbp', 'project', 'projectDoc', 'projectLog', 'notification', 'academicBackup']
+        && isValidJenjang(data.jenjang)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && data.payload is map && data.payload.keys().size() <= 30
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && (incoming().role == 'guru' || isBootstrappedAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'jenjang', 'updatedAt'])
+          )
+        );
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isSignedIn() && isValidId(schoolId) && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(schoolId)
+        && isValidSchoolWorkspace(incoming())
+        && incoming().id == schoolId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(schoolId)
+        && isValidSchoolWorkspace(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin())
+        && (
+          isBootstrappedAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'academicYear', 'updatedAt'])
+        );
+      allow delete: if isEmailVerified() && isValidId(schoolId) && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      match /records/{recordId} {
+        allow get: if isSignedIn() && isValidId(schoolId) && isValidId(recordId) && (
+          existing().ownerId == request.auth.uid
+          || isBootstrappedAdmin()
+          || get(/databases/$(database)/documents/schools/$(schoolId)).data.ownerId == request.auth.uid
+        );
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isEmailVerified()
+          && isValidId(schoolId)
+          && isValidId(recordId)
+          && isValidAcademicRecord(incoming())
+          && incoming().id == recordId
+          && incoming().schoolId == schoolId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/schools/$(schoolId));
+        allow update: if isEmailVerified()
+          && isValidId(schoolId)
+          && isValidId(recordId)
+          && isValidAcademicRecord(incoming())
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isBootstrappedAdmin() ||
+            (
+              existing().ownerId == request.auth.uid
+              && existing().status != 'Terkunci'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'payload', 'updatedAt'])
+            )
+          );
+        allow delete: if isEmailVerified() && isValidId(schoolId) && isValidId(recordId) && (
+          existing().ownerId == request.auth.uid || isBootstrappedAdmin()
+        );
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "KuriSmart — Sistem Manajemen Akademik & Kurikulum",
+  "description": "Platform terintegrasi untuk Wakil Kepala Sekolah Bidang Kurikulum, Kepala Sekolah, dan Guru jenjang SD, SMP, dan SMA dalam mengelola Kaldik, KSP, penjadwalan JTM, perangkat ajar, supervisi, asesmen e-rapor, pemetaan SNBP, serta projek kokurikuler.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
