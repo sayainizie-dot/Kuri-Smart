@@ -578,6 +578,10 @@ function KuriSmartApp() {
     setAuthToken(null);
     setCurrentUser(null);
     setAccounts([]);
+    setWorkspaceUser(null);
+    setWorkspaceConnected(false);
+    setDriveFiles([]);
+    setDriveFolders([]);
     setActiveModule('dashboard');
     if (firebaseUser) {
       await signOutPrimary().catch(console.error);
@@ -1503,8 +1507,8 @@ function KuriSmartApp() {
               uploaded = await uploadBinaryFileToDrive(
                 token,
                 binaryFile,
-                targetFolderId,
-                binaryFile.name
+                binaryFile.name,
+                targetFolderId
               );
             } else {
               uploaded = await uploadDocumentToDrive(
@@ -1521,8 +1525,8 @@ function KuriSmartApp() {
                 uploaded = await uploadBinaryFileToDrive(
                   token,
                   binaryFile,
-                  targetFolderId,
-                  binaryFile.name
+                  binaryFile.name,
+                  targetFolderId
                 );
               } else {
                 uploaded = await uploadDocumentToDrive(

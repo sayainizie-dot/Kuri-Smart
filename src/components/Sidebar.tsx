@@ -201,15 +201,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </div>
               <div className="px-2 pt-1 text-[11px] text-slate-300/80 text-center truncate">
-                Copyright by @zieridh13
+                Copyright by zieridho13
               </div>
             </>
           ) : (
             <div
               className="text-[10px] text-slate-300/80 text-center truncate"
-              title="Copyright by @zieridh13"
+              title="Copyright by zieridho13"
             >
-              @zieridh13
+              zieridho13
             </div>
           )}
         </div>

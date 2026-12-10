@@ -363,7 +363,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
 
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center text-[11px] text-slate-400">
-            Copyright by @zieridh13
+            Copyright by zieridho13
           </div>
         </div>
       </main>

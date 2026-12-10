@@ -22,9 +22,8 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import workspaceProjectConfig from '../config/workspace-config.json';
 
-// Primary Firebase App for Firestore & Auth (seraphic-vault-2xctm)
+// Primary Firebase App for Firestore, Auth & Google Workspace OAuth
 const app = getApps().some((a) => a.name === '[DEFAULT]')
   ? getApp()
   : initializeApp(firebaseConfig);
@@ -32,27 +31,37 @@ const app = getApps().some((a) => a.name === '[DEFAULT]')
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-// Secondary Firebase Auth App configured for Google Workspace OAuth scopes (Drive & Sheets)
-const resolvedWorkspaceConfig = {
-  ...workspaceProjectConfig,
-  apiKey: import.meta.env.VITE_WORKSPACE_API_KEY || firebaseConfig.apiKey,
-};
-
-const workspaceApp = getApps().some((a) => a.name === 'workspace')
-  ? getApp('workspace')
-  : initializeApp(resolvedWorkspaceConfig, 'workspace');
-
-export const workspaceAuth = getAuth(workspaceApp);
-
 const workspaceProvider = new GoogleAuthProvider();
 workspaceProvider.addScope('https://www.googleapis.com/auth/drive.file');
 workspaceProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
+workspaceProvider.setCustomParameters({ prompt: 'select_account' });
 
 const primaryProvider = new GoogleAuthProvider();
+primaryProvider.setCustomParameters({ prompt: 'select_account' });
 
 // In-memory cache ONLY for Google Workspace OAuth access token (never localStorage/sessionStorage)
 let cachedWorkspaceToken: string | null = null;
 let isSigningInWorkspace = false;
+
+function mapFirebaseAuthError(error: unknown, fallback: string): Error {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  if (code === 'auth/popup-blocked') {
+    return new Error('Popup login diblokir oleh peramban. Izinkan popup untuk situs ini lalu coba lagi.');
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return new Error('Jendela login Google ditutup sebelum proses selesai.');
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return new Error('Domain aplikasi ini belum diotorisasi pada konfigurasi autentikasi Google.');
+  }
+  if (error instanceof Error && error.message) {
+    return error;
+  }
+  return new Error(fallback);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -131,7 +140,7 @@ export function initWorkspaceAuth(
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ): () => void {
-  return onAuthStateChanged(workspaceAuth, (user) => {
+  return onAuthStateChanged(auth, (user) => {
     if (user && cachedWorkspaceToken) {
       onAuthSuccess?.(user, cachedWorkspaceToken);
     } else if (!isSigningInWorkspace) {
@@ -142,11 +151,16 @@ export function initWorkspaceAuth(
 }
 
 export async function signInPrimaryWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, primaryProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, primaryProvider);
+    return result.user;
+  } catch (error) {
+    throw mapFirebaseAuthError(error, 'Gagal masuk dengan akun Google.');
+  }
 }
 
 export async function signOutPrimary(): Promise<void> {
+  cachedWorkspaceToken = null;
   await signOut(auth);
 }
 
@@ -156,20 +170,21 @@ export async function connectWorkspaceWithGoogle(): Promise<{
 }> {
   try {
     isSigningInWorkspace = true;
-    const result = await signInWithPopup(workspaceAuth, workspaceProvider);
+    const result = await signInWithPopup(auth, workspaceProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Gagal mendapatkan token akses Google Workspace.');
     }
     cachedWorkspaceToken = credential.accessToken;
     return { user: result.user, accessToken: cachedWorkspaceToken };
+  } catch (error) {
+    throw mapFirebaseAuthError(error, 'Gagal menghubungkan Google Drive & Sheets.');
   } finally {
     isSigningInWorkspace = false;
   }
 }
 
 export async function disconnectWorkspace(): Promise<void> {
-  await signOut(workspaceAuth);
   cachedWorkspaceToken = null;
 }
 

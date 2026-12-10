@@ -23,6 +23,19 @@ export function extractDriveFolderId(input: string): string {
   return trimmed.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
+async function extractGoogleApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    const detail = data?.error?.message;
+    if (typeof detail === 'string' && detail.trim()) {
+      return `${fallback} (${res.status}): ${detail}`;
+    }
+  } catch {
+    // Ignore non-JSON error bodies
+  }
+  return `${fallback} (${res.status}).`;
+}
+
 export async function ensureKuriSmartFolder(accessToken: string): Promise<string> {
   const searchParams = new URLSearchParams({
     q: "name='KuriSmart Repository' and mimeType='application/vnd.google-apps.folder' and trashed=false",
@@ -36,7 +49,7 @@ export async function ensureKuriSmartFolder(accessToken: string): Promise<string
     }
   );
   if (!searchRes.ok) {
-    throw new Error(`Gagal memeriksa folder Google Drive (${searchRes.status}).`);
+    throw new Error(await extractGoogleApiError(searchRes, 'Gagal memeriksa folder Google Drive'));
   }
   const searchData = await searchRes.json();
   if (searchData.files && searchData.files.length > 0) {
@@ -71,7 +84,7 @@ export async function createDriveFolder(
     }
   );
   if (!createRes.ok) {
-    throw new Error(`Gagal membuat folder "${folderName}" di Google Drive (${createRes.status}).`);
+    throw new Error(await extractGoogleApiError(createRes, `Gagal membuat folder "${folderName}" di Google Drive`));
   }
   return (await createRes.json()) as DriveFolderItem;
 }
@@ -112,7 +125,7 @@ export async function listDriveFolders(accessToken: string): Promise<DriveFolder
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    throw new Error(`Gagal memuat daftar folder Google Drive (${res.status}).`);
+    throw new Error(await extractGoogleApiError(res, 'Gagal memuat daftar folder Google Drive'));
   }
   const data = await res.json();
   return (data.files || []) as DriveFolderItem[];
@@ -130,7 +143,7 @@ export async function listDriveFiles(accessToken: string): Promise<DriveFileItem
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    throw new Error(`Gagal memuat berkas Google Drive (${res.status}).`);
+    throw new Error(await extractGoogleApiError(res, 'Gagal memuat berkas Google Drive'));
   }
   const data = await res.json();
   return (data.files || []) as DriveFileItem[];
@@ -172,7 +185,7 @@ export async function uploadDocumentToDrive(
     }
   );
   if (!res.ok) {
-    throw new Error(`Gagal mengunggah dokumen ke Google Drive (${res.status}).`);
+    throw new Error(await extractGoogleApiError(res, 'Gagal mengunggah dokumen ke Google Drive'));
   }
   return (await res.json()) as DriveFileItem;
 }
@@ -209,7 +222,7 @@ export async function uploadBinaryFileToDrive(
     }
   );
   if (!res.ok) {
-    throw new Error(`Gagal mengunggah berkas "${file.name}" ke Google Drive (${res.status}).`);
+    throw new Error(await extractGoogleApiError(res, `Gagal mengunggah berkas "${file.name}" ke Google Drive`));
   }
   return (await res.json()) as DriveFileItem;
 }
@@ -220,7 +233,7 @@ export async function deleteDriveFile(accessToken: string, fileId: string): Prom
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) {
-    throw new Error(`Gagal menghapus berkas dari Google Drive (${res.status}).`);
+    throw new Error(await extractGoogleApiError(res, 'Gagal menghapus berkas dari Google Drive'));
   }
 }
 
@@ -244,7 +257,7 @@ export async function createSpreadsheetReport(
   });
 
   if (!createRes.ok) {
-    throw new Error(`Gagal membuat Google Spreadsheet (${createRes.status}).`);
+    throw new Error(await extractGoogleApiError(createRes, 'Gagal membuat Google Spreadsheet'));
   }
 
   const created = await createRes.json();
@@ -270,7 +283,7 @@ export async function createSpreadsheetReport(
   );
 
   if (!updateRes.ok) {
-    throw new Error(`Spreadsheet dibuat, tetapi gagal mengisi baris data (${updateRes.status}).`);
+    throw new Error(await extractGoogleApiError(updateRes, 'Spreadsheet dibuat, tetapi gagal mengisi baris data'));
   }
 
   return { spreadsheetId, spreadsheetUrl };
